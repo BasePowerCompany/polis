@@ -406,13 +406,22 @@ export class OAuthController implements IOAuthController {
 
         const cert = await getDefaultCertificate();
 
+        const promptLogin =
+          typeof oidcParams.prompt === 'string'
+            ? oidcParams.prompt.split(/\s+/).includes('login')
+            : Array.isArray(oidcParams.prompt) &&
+              oidcParams.prompt.some(
+                (value) => typeof value === 'string' && value.split(/\s+/).includes('login')
+              );
+
         const samlRequestOpts = {
           ssoUrl,
           entityID: connection.samlAudienceOverride
             ? connection.samlAudienceOverride
             : this.opts.samlAudience!,
           callbackUrl: connection.acsUrlOverride ? connection.acsUrlOverride : (this.opts.acsUrl as string),
-          forceAuthn: forceAuthn === 'true' ? true : !!(connection as SAMLSSORecord).forceAuthn,
+          forceAuthn:
+            forceAuthn === 'true' || promptLogin ? true : !!(connection as SAMLSSORecord).forceAuthn,
           identifierFormat: (connection as SAMLSSORecord).identifierFormat
             ? (connection as SAMLSSORecord).identifierFormat
             : 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { promises as fs } from 'fs';
+import zlib from 'zlib';
 import * as utils from '../../src/controller/utils';
 import path from 'path';
 import {
@@ -247,6 +248,40 @@ tap.test('authorize()', async (t) => {
       t.ok('redirect_url' in response, 'got the Idp authorize URL');
       t.ok(params.has('RelayState'), 'RelayState present in the query string');
       t.ok(params.has('SAMLRequest'), 'SAMLRequest present in the query string');
+      const xml = zlib.inflateRawSync(Buffer.from(params.get('SAMLRequest')!, 'base64')).toString('utf8');
+      t.match(xml, /ForceAuthn="true"/, 'forceAuthn=true sets ForceAuthn="true" in SAMLRequest');
+    });
+
+    t.test('maps OIDC prompt=login to SAML ForceAuthn="true"', async (t) => {
+      const decodeSamlRequest = (redirectUrl: string) => {
+        const params = new URLSearchParams(new URL(redirectUrl).search);
+        return zlib.inflateRawSync(Buffer.from(params.get('SAMLRequest')!, 'base64')).toString('utf8');
+      };
+
+      const normalRes = await oauthController.authorize(<OAuthReq>authz_request_normal);
+      t.notMatch(
+        decodeSamlRequest(normalRes.redirect_url!),
+        /ForceAuthn="true"/,
+        'normal request omits ForceAuthn="true"'
+      );
+
+      for (const prompt of ['login', 'login consent', ['login']]) {
+        const res = await oauthController.authorize(<OAuthReq>{ ...authz_request_normal, prompt });
+        t.match(
+          decodeSamlRequest(res.redirect_url!),
+          /ForceAuthn="true"/,
+          `prompt=${JSON.stringify(prompt)} sets ForceAuthn="true"`
+        );
+      }
+
+      for (const prompt of ['none', 'select_account', 'relogin']) {
+        const res = await oauthController.authorize(<OAuthReq>{ ...authz_request_normal, prompt });
+        t.notMatch(
+          decodeSamlRequest(res.redirect_url!),
+          /ForceAuthn="true"/,
+          `prompt=${prompt} does not set ForceAuthn="true"`
+        );
+      }
     });
 
     t.test('accepts access_type', async (t) => {
