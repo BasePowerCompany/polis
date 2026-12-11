@@ -149,11 +149,12 @@ export class Groups extends Base {
   public async update(
     id: string,
     param: {
+      directoryId: string;
       name: string;
       raw: any;
     }
   ): Promise<Response<Group>> {
-    const { name, raw } = param;
+    const { directoryId, name, raw } = param;
 
     const group: Group = {
       id,
@@ -162,7 +163,19 @@ export class Groups extends Base {
     };
 
     try {
-      await this.store('groups').put(id, group);
+      // A rename must be findable by its new name, or Okta creates a second group when it links by name.
+      await this.store('groups').put(
+        id,
+        group,
+        {
+          name: indexNames.directoryIdDisplayname,
+          value: dbutils.keyFromParts(directoryId, name),
+        },
+        {
+          name: indexNames.directoryId,
+          value: directoryId,
+        }
+      );
 
       return { data: group, error: null };
     } catch (err: any) {
@@ -228,7 +241,8 @@ export class Groups extends Base {
         value: dbutils.keyFromParts(directoryId, displayName),
       });
 
-      return { data: groups, error: null };
+      // The index keeps an entry for every name a group has had.
+      return { data: groups.filter((group: Group) => group.name === displayName), error: null };
     } catch (err: any) {
       return apiError(err);
     }
