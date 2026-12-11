@@ -113,6 +113,28 @@ tap.test('Directory groups /', async (t) => {
       t.equal(data.displayName, 'Developers Updated');
     });
 
+    t.test('Should find a renamed group by its new name only', async (t) => {
+      await directorySync.requests.handle(
+        groupsRequest.updateName(directory, createdGroup.id, {
+          ...createdGroup,
+          displayName: 'Developers Updated',
+        })
+      );
+
+      const renamed = await directorySync.requests.handle(
+        groupsRequest.filterByDisplayName(directory, 'Developers Updated')
+      );
+
+      t.equal(renamed.data.Resources.length, 1);
+      t.equal(renamed.data.Resources[0].id, createdGroup.id);
+
+      const former = await directorySync.requests.handle(
+        groupsRequest.filterByDisplayName(directory, createdGroup.displayName)
+      );
+
+      t.equal(former.data.Resources.length, 0);
+    });
+
     t.test('Should return the members of the last PUT on PUT and GET', async (t) => {
       const members = [{ value: 'user-1', display: 'one@example.com' }, { value: 'user-2' }];
 
